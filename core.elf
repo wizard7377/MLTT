@@ -1,0 +1,111 @@
+phase : type.
+runtime : phase.
+next : phase -> phase.
+
+phase/geq : phase -> phase -> type .
+%mode phase/geq +A -B .
+phase/geq-runtime : phase/geq _ runtime .
+phase/geq-next : phase/geq P1 P2 -> phase/geq (next P1) (next P2).
+
+phase/gte : phase -> phase -> type .
+%mode phase/gte +A -B .
+phase/gte-runtime : phase/gte (next _) runtime .
+phase/gte-next : phase/gte P1 P2 -> phase/gte (next P1) (next P2).
+
+%abbrev comptime = next runtime .
+term : type.
+o : type.
+atom : o -> term .
+lam : (term -> term) -> term.
+arr : term -> term -> term.
+app : term -> term -> term .
+abs : (term -> term ) -> term .
+pi :  term -> (term -> term ) -> term .
+spec : term -> term -> term .
+tpe : phase -> term .
+o/nat : o. 
+o/zero : o.
+o/succ : o.
+o/prod : o.
+o/and : o.
+
+%abbrev --> : term -> term -> term = [X : term] [Y : term] (arr X Y). 
+%abbrev @ : term -> term -> term = [X : term] [Y : term] (app X Y). 
+%abbrev @@ : term -> term -> term = [X : term] [Y : term] (spec X Y). 
+%abbrev ==> : term -> (term -> term) -> term = [X : term] [Y : _] (pi X Y). 
+%abbrev nat : term = atom o/nat .
+%abbrev zero : term = atom o/zero .
+%abbrev succ : term = atom o/succ.
+%infix right 10 --> .
+%infix right 10 ==> .
+%infix left 20 @ .
+%infix left 20 @@ .
+
+sort : phase -> o -> term -> type .
+%mode sort -P +A -B.
+
+%abbrev data : o -> (phase -> term) -> type = [A] [T] sort comptime A (T comptime) .
+reduce : phase -> term -> term -> type.
+%mode reduce +P +A -B .
+reduce/refl : reduce _ A A.
+reduce/lam :
+		   {F : term -> term} {G : term -> term}
+		   reduce P (lam F) (lam G)
+		   <- ({X} {Y} reduce P X Y -> reduce P (F X) (G Y)) .
+reduce/arr :
+		   reduce P (arr A B) (arr A' B')
+		   <- reduce P A A'
+		   <- reduce P B B'
+		      .
+reduce/app :
+		   reduce P (app A B) (app A' B')
+		   <- reduce P A A'
+		   <- reduce P B B'
+		      .
+reduce/abs :
+		   {F : term -> term} {G : term -> term}
+		   reduce P (abs F) (abs G)
+		<- ({X : term} {Y : term} reduce P X Y -> reduce P (F X) (G Y)) .
+reduce/pi :
+		    {F : term -> term} {G : term -> term}
+		    reduce P (pi A F) (pi B G)
+		    <- reduce P A B 
+		    <- ({X} {Y} reduce P X Y -> reduce P (F X) (G Y))
+		       .
+
+		      
+reduce/spec :
+		   reduce P (spec A B) (spec A' B')
+		   <- reduce P A A'
+		   <- reduce P B B'
+
+		      .
+reduce/beta :
+	       reduce P (app (lam F) X) (F X) .
+sort/nat : sort comptime o/nat (tpe runtime) .
+sort/zero : sort runtime o/zero nat .
+sort/succ : sort runtime o/succ (nat --> nat).
+sort/prod : data o/prod ([P] tpe P ==> ([A] A --> A --> A)).
+%terminates A (sort B A C).
+%terminates A (reduce P A B) .
+
+
+
+of : phase -> term -> term -> type.
+%mode of +P +A -B .
+of/tpe : of P (tpe P) (tpe (next P)).
+of/arr : of P (A --> B) U 
+	  <- of P A U
+	     <- of P B U.
+of/app :
+	    of P F (T --> U) ->
+	    of P X T ->
+	    of P (app F X) U.
+of/sort :
+	    of P (atom X) T
+	    <- sort P X T.
+%terminates A (of P A B) .
+% %solve _ : (reduce P (succ @ zero) (succ @ zero)).
+%solve _ : (of P zero (nat )).
+%solve _ : (of P succ (nat --> nat)).
+%solve _ : (of runtime (app succ zero) nat).
